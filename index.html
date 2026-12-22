@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1B4332" />
+  <link rel="manifest" href="manifest.json" />
+  <title>EVİM – Akıllı Ev Yönetimi</title>
+  <style>
+    :root {
+      --bg: #F4F8F5;
+      --card: #FFFFFF;
+      --primary: #1B4332;
+      --primary-light: #52B788;
+      --soft: #D8F3DC;
+      --text: #16261E;
+      --muted: #5A6D63;
+      --border: #DCE8E0;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 84px; }
+    header { background: var(--primary); color: #fff; padding: 18px 20px; position: sticky; top: 0; z-index: 10; }
+    header h1 { margin: 0; font-size: 1.35rem; }
+    header p { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.9; }
+    main { max-width: 680px; margin: 0 auto; padding: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat { background: var(--soft); border-radius: 10px; padding: 10px; text-align: center; }
+    .stat strong { display: block; font-size: 1.15rem; color: var(--primary); }
+    .task { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .task:last-child { border-bottom: none; }
+    .task.done span.title { text-decoration: line-through; color: var(--muted); }
+    .meta { font-size: 0.78rem; color: var(--muted); }
+    button { background: var(--primary); color: #fff; border: none; border-radius: 10px; padding: 10px 14px; font-size: 0.95rem; cursor: pointer; }
+    button.secondary { background: var(--soft); color: var(--primary); }
+    button.small { padding: 6px 10px; font-size: 0.8rem; }
+    input, select, textarea { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 10px; margin-top: 6px; margin-bottom: 12px; background: #fff; }
+    nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr); }
+    nav button { background: none; color: var(--muted); border-radius: 0; padding: 10px 4px; font-size: 0.72rem; }
+    nav button.active { color: var(--primary); font-weight: 700; border-top: 3px solid var(--primary-light); }
+    .hidden { display: none; }
+    .bar { height: 10px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .bar > div { height: 100%; background: var(--primary-light); transition: width 0.25s; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>EVİM</h1>
+    <p id="dateLabel"></p>
+  </header>
+
+  <main>
+    <section id="tab-today">
+      <div class="card">
+        <div class="stats">
+          <div class="stat"><strong id="doneCount">0/0</strong><span>Bugün</span></div>
+          <div class="stat"><strong id="estMinutes">0 dk</strong><span>Tahmini</span></div>
+          <div class="stat"><strong id="weekPct">%0</strong><span>Haftalık</span></div>
+        </div>
+        <div class="bar"><div id="weekBar" style="width:0%"></div></div>
+        <p class="meta" id="balanceNote" style="margin-top:10px;"></p>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">Bugünkü Görevler</h3>
+        <div id="todayList"></div>
+      </div>
+    </section>
+
+    <section id="tab-week" class="hidden">
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>Haftalık Dağılım</strong>
+        <button class="small secondary" onclick="rebalanceWeek()">Yeniden Dengele</button>
+      </div>
+      <div id="weekBoard"></div>
+    </section>
+
+    <section id="tab-add" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">Akıllı İş Ekle</h3>
+        <label>İşin adı <input id="taskTitle" placeholder="Örn: Fırını temizle" /></label>
+        <label>Kategori
+          <select id="taskCat">
+            <option>Mutfak</option><option>Çamaşır</option><option>Banyo</option>
+            <option>Genel</option><option>Temizlik</option>
+          </select>
+        </label>
+        <label>Tahmini süre (dk) <input id="taskMin" type="number" value="20" min="5" max="180" /></label>
+        <label>Öncelik
+          <select id="taskPrio">
+            <option value="high">Yüksek</option>
+            <option value="normal" selected>Normal</option>
+            <option value="low">Düşük</option>
+          </select>
+        </label>
+        <label>Tekrar sıklığı
+          <select id="taskRepeat">
+            <option value="once">Bir kez</option>
+            <option value="weekly" selected>Her hafta</option>
+            <option value="biweekly">İki haftada bir</option>
+            <option value="monthly">Ayda bir</option>
+          </select>
+        </label>
+        <button onclick="addSmartTask()">Akıllı Programa Ekle</button>
+        <p class="meta" id="addFeedback"></p>
+      </div>
+    </section>
+
+    <section id="tab-deferred" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">Ertelenebilir ve Aylık İşler</h3>
+        <div id="deferredList"></div>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">Ayarlar</h3>
+        <label>Haftalık çalışma günü
+          <select id="setWorkDays"><option value="5">5</option><option value="6" selected>6</option><option value="7">7</option></select>
+        </label>
+        <label>Dinlenme günü
+          <select id="setRestDay">
+            <option value="0">Pazar</option><option value="1">Pazartesi</option><option value="6">Cumartesi</option>
+          </select>
+        </label>
+        <label>Günlük maksimum ev işi süresi (dk)
+          <select id="setMaxMin">
+            <option value="15">15</option><option value="20">20</option><option value="30" selected>30</option>
+            <option value="45">45</option><option value="60">60</option>
+          </select>
+        </label>
+        <label>İş sonrası dinlenme (dk)
+          <select id="setRestMin">
+            <option value="30">30</option><option value="60" selected>60</option><option value="90">90</option><option value="120">120</option>
+          </select>
+        </label>
+        <button onclick="saveSettings()">Ayarları Kaydet</button>
+        <button class="secondary" style="margin-left:6px;" onclick="exportBackup()">Yedek İndir</button>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="active" data-tab="today" onclick="switchTab('today', this)">Bugün</button>
+    <button data-tab="week" onclick="switchTab('week', this)">Haftalık</button>
+    <button data-tab="add" onclick="switchTab('add', this)">+ İş Ekle</button>
+    <button data-tab="deferred" onclick="switchTab('deferred', this)">Ertelenen</button>
+    <button data-tab="settings" onclick="switchTab('settings', this)">Ayarlar</button>
+  </nav>
+
+  <script>
+    const DAYS = ["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
+    const STORAGE_KEY = "evim_state_v1";
+
+    const DEFAULT_STATE = {
+      settings: { workDays: 6, restDay: 0, maxMin: 30, restMin: 60 },
+      tasks: [
+        { id: 1, title: "Yatağı toplamak", day: "daily", min: 3, prio: "high", repeat: "weekly", done: false },
+        { id: 2, title: "Bulaşıkları yıkamak / makineye yerleştirmek", day: "daily", min: 7, prio: "high", repeat: "weekly", done: false },
+        { id: 3, title: "Mutfak tezgâhı ve ocak temizliği", day: 1, min: 15, prio: "normal", repeat: "weekly", done: false },
+        { id: 4, title: "Çamaşır yıkama ve katlama", day: 2, min: 20, prio: "normal", repeat: "weekly", done: false },
+        { id: 5, title: "Banyo ve lavabo temizliği", day: 3, min: 20, prio: "normal", repeat: "weekly", done: false },
+        { id: 6, title: "Toz alma ve süpürme", day: 4, min: 20, prio: "normal", repeat: "weekly", done: false },
+        { id: 7, title: "Buzdolabı düzeni ve alışveriş listesi", day: 5, min: 15, prio: "normal", repeat: "weekly", done: false },
+        { id: 8, title: "Nevresim değiştirme ve yer silme", day: 6, min: 25, prio: "normal", repeat: "weekly", done: false }
+      ],
+      deferred: [
+        "Mutfak dolaplarının içini temizleme",
+        "Buzdolabını detaylı temizleme",
+        "Fırın temizliği",
+        "Camları silme",
+        "Perdeleri yıkama",
+        "Dolap içlerini düzenleme",
+        "Balkon temizliği",
+        "Kullanılmayan eşyaları ayıklama",
+        "Koltukları detaylı temizleme",
+        "Yorgan ve yatak temizliği"
+      ]
+    };
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : structuredClone(DEFAULT_STATE);
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll("main section").forEach(s => s.classList.add("hidden"));
+      document.getElementById("tab-" + name).classList.remove("hidden");
+      document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      render();
+    }
+
+    function pickBestDay(min, prio) {
+      const rest = Number(state.settings.restDay);
+      const candidates = [1,2,3,4,5,6,0].filter(d => d !== rest);
+      if (prio === "high") candidates.sort((a,b) => (a===0?7:a) - (b===0?7:b));
+      let best = candidates[0], bestLoad = Infinity;
+      for (const d of candidates) {
+        const load = state.tasks.filter(t => t.day === d).reduce((s,t) => s + t.min, 0);
+        if (load < bestLoad) { bestLoad = load; best = d; }
+      }
+      return best;
+    }
+
+    function addSmartTask() {
+      const title = document.getElementById("taskTitle").value.trim();
+      if (!title) return;
+      const min = Number(document.getElementById("taskMin").value) || 15;
+      const prio = document.getElementById("taskPrio").value;
+      const repeat = document.getElementById("taskRepeat").value;
+      const day = prio === "low" && repeat === "monthly" ? "deferred" : pickBestDay(min, prio);
+      if (day === "deferred") {
+        state.deferred.unshift(title);
+      } else {
+        state.tasks.push({ id: Date.now(), title, day, min, prio, repeat, done: false });
+      }
+      document.getElementById("taskTitle").value = "";
+      saveState();
+      document.getElementById("addFeedback").textContent =
+        day === "deferred" ? "Ertelenebilir işlere eklendi." : `Akıllı planlayıcı "${DAYS[day]}" gününe yerleştirdi.`;
+      render();
+    }
+
+    function toggleTask(id) {
+      const t = state.tasks.find(x => x.id === id);
+      if (t) { t.done = !t.done; saveState(); render(); }
+    }
+
+    function rebalanceWeek() {
+      const rest = Number(state.settings.restDay);
+      const days = [1,2,3,4,5,6,0].filter(d => d !== rest);
+      const loads = Object.fromEntries(days.map(d => [d, 0]));
+      const weeklyTasks = state.tasks.filter(t => t.day !== "daily").sort((a,b) => b.min - a.min);
+      for (const t of weeklyTasks) {
+        const target = days.reduce((a,b) => loads[a] <= loads[b] ? a : b);
+        t.day = target;
+        loads[target] += t.min;
+      }
+      saveState();
+      render();
+    }
+
+    function promoteDeferred(idx) {
+      const title = state.deferred[idx];
+      const day = pickBestDay(25, "normal");
+      state.tasks.push({ id: Date.now(), title, day, min: 25, prio: "normal", repeat: "once", done: false });
+      state.deferred.splice(idx, 1);
+      saveState();
+      render();
+    }
+
+    function saveSettings() {
+      state.settings.workDays = Number(document.getElementById("setWorkDays").value);
+      state.settings.restDay = Number(document.getElementById("setRestDay").value);
+      state.settings.maxMin = Number(document.getElementById("setMaxMin").value);
+      state.settings.restMin = Number(document.getElementById("setRestMin").value);
+      saveState();
+      render();
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "evim-yedek.json";
+      a.click();
+    }
+
+    function render() {
+      const now = new Date();
+      const todayIdx = now.getDay();
+      document.getElementById("dateLabel").textContent =
+        now.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      document.getElementById("balanceNote").textContent =
+        `İşten sonra ${state.settings.restMin} dk dinlenme • Günlük hedef: ${state.settings.maxMin} dk`;
+
+      const todayTasks = state.tasks.filter(t => t.day === "daily" || t.day === todayIdx);
+      const done = todayTasks.filter(t => t.done).length;
+      const mins = todayTasks.reduce((s,t) => s + t.min, 0);
+      const totalDone = state.tasks.filter(t => t.done).length;
+      const weekPct = state.tasks.length ? Math.round((totalDone / state.tasks.length) * 100) : 0;
+
+      document.getElementById("doneCount").textContent = `${done}/${todayTasks.length}`;
+      document.getElementById("estMinutes").textContent = `${mins} dk`;
+      document.getElementById("weekPct").textContent = `%${weekPct}`;
+      document.getElementById("weekBar").style.width = `${weekPct}%`;
+
+      document.getElementById("todayList").innerHTML = todayTasks.length ? todayTasks.map(t => `
+        <div class="task ${t.done ? "done" : ""}">
+          <div><span class="title">${t.title}</span><div class="meta">${t.min} dk</div></div>
+          <button class="small" onclick="toggleTask(${t.id})">${t.done ? "Geri Al" : "Tamamla"}</button>
+        </div>
+      `).join("") : "<p class='meta'>Bugün dinlenme günü!</p>";
+
+      document.getElementById("weekBoard").innerHTML = DAYS.map((name, idx) => {
+        const list = state.tasks.filter(t => t.day === idx);
+        const total = list.reduce((s,t) => s + t.min, 0);
+        return `<div class="card"><strong>${name}</strong> <span class="meta">(${total} dk)</span>` +
+          (list.length ? list.map(t => `<div class="task"><span>${t.title}</span><span class="meta">${t.min} dk</span></div>`).join("") : `<div class="meta">Dinlenme / boş</div>`) +
+          `</div>`;
+      }).join("");
+
+      document.getElementById("deferredList").innerHTML = state.deferred.map((item, i) => `
+        <div class="task"><span>${item}</span><button class="small secondary" onclick="promoteDeferred(${i})">Programa Al</button></div>
+      `).join("");
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+    render();
+  </script>
+</body>
+</html>
